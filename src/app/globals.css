@@ -1,0 +1,133 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-display: var(--font-fraunces), "Fraunces", Georgia, serif;
+  --font-sans: var(--font-figtree), "Figtree", system-ui, sans-serif;
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --radius-2xl: calc(var(--radius) + 8px);
+  --radius-3xl: calc(var(--radius) + 12px);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-whatsapp: var(--whatsapp);
+  --color-whatsapp-foreground: var(--whatsapp-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  /* Legacy token aliases used in admin/account pages mapped to Sajni palette */
+  --color-cream: var(--background);
+  --color-sand: var(--secondary);
+  --color-ink: var(--foreground);
+  --color-line: var(--border);
+}
+
+:root {
+  --radius: 0.875rem;
+  --background: oklch(0.985 0.008 75);
+  --foreground: oklch(0.24 0.035 350);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.24 0.035 350);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.24 0.035 350);
+  --primary: oklch(0.38 0.11 355);
+  --primary-foreground: oklch(0.985 0.008 75);
+  --secondary: oklch(0.95 0.02 40);
+  --secondary-foreground: oklch(0.3 0.06 355);
+  --muted: oklch(0.955 0.012 70);
+  --muted-foreground: oklch(0.5 0.03 350);
+  --accent: oklch(0.72 0.12 45);
+  --accent-foreground: oklch(0.22 0.04 350);
+  --destructive: oklch(0.577 0.22 27);
+  --destructive-foreground: oklch(0.985 0 0);
+  --success: oklch(0.55 0.12 155);
+  --success-foreground: oklch(0.985 0 0);
+  --whatsapp: oklch(0.62 0.16 150);
+  --whatsapp-foreground: oklch(0.99 0 0);
+  --border: oklch(0.91 0.015 60);
+  --input: oklch(0.88 0.02 60);
+  --ring: oklch(0.38 0.11 355);
+}
+
+@layer base {
+  * {
+    border-color: var(--color-border);
+  }
+  body {
+    background-color: var(--color-background);
+    color: var(--color-foreground);
+    font-family: var(--font-sans);
+    -webkit-tap-highlight-color: transparent;
+    -webkit-font-smoothing: antialiased;
+  }
+  h1,
+  h2,
+  h3,
+  .font-display {
+    font-family: var(--font-display);
+    letter-spacing: -0.01em;
+  }
+}
+
+.prose-store p {
+  margin-bottom: 0.9rem;
+  line-height: 1.7;
+}
+.prose-store h2 {
+  font-size: 1.35rem;
+  font-weight: 600;
+  margin: 1.6rem 0 0.6rem;
+  color: var(--color-foreground);
+}
+.prose-store ul {
+  list-style: disc;
+  padding-left: 1.25rem;
+  margin-bottom: 0.9rem;
+}
+.prose-store li {
+  margin-bottom: 0.35rem;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: oklch(0.84 0.02 45);
+  border-radius: 9999px;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-in {
+  animation: fadeIn 0.25s ease-out forwards;
+}
