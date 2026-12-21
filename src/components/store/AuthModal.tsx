@@ -15,7 +15,7 @@ import { useAuth } from "@/components/providers/AuthProvider";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 
-type AuthTab = "phone" | "email";
+type AuthTab = "phone" | "email" | "password";
 
 export function AuthModal() {
   const router = useRouter();
@@ -26,6 +26,7 @@ export function AuthModal() {
   const [countryCode, setCountryCode] = useState("+91");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [otp, setOtp] = useState("");
   const [step, setStep] = useState<"input" | "verify">("input");
   const [loading, setLoading] = useState(false);
@@ -174,6 +175,34 @@ export function AuthModal() {
     }
   };
 
+  const handlePasswordLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setNotice(null);
+
+    if (!configured) {
+      setError("Supabase is not configured yet. Add Supabase keys to .env.local.");
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const supabase = createClient();
+      const { error: signInError } = await supabase.auth.signInWithPassword({
+        email: email.trim().toLowerCase(),
+        password,
+      });
+      if (signInError) throw signInError;
+      handleSuccessRedirect();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Invalid email or password."
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const handleGoogleLogin = async () => {
     setError(null);
     if (!configured) {
@@ -230,7 +259,7 @@ export function AuthModal() {
           </p>
 
           {/* Tabs */}
-          <div className="mt-5 grid grid-cols-2 gap-1 rounded-xl bg-[#ece6dc]/70 p-1">
+          <div className="mt-5 grid grid-cols-3 gap-1 rounded-xl bg-[#ece6dc]/70 p-1">
             <button
               type="button"
               onClick={() => {
@@ -241,7 +270,7 @@ export function AuthModal() {
                 setOtp("");
               }}
               className={cn(
-                "flex items-center justify-center gap-2 rounded-lg py-2 text-xs font-semibold transition",
+                "flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-semibold transition",
                 tab === "phone"
                   ? "bg-white text-[#1a1917] shadow-sm"
                   : "text-[#6e6a63] hover:text-[#1a1917]"
@@ -259,13 +288,31 @@ export function AuthModal() {
                 setOtp("");
               }}
               className={cn(
-                "flex items-center justify-center gap-2 rounded-lg py-2 text-xs font-semibold transition",
+                "flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-semibold transition",
                 tab === "email"
                   ? "bg-white text-[#1a1917] shadow-sm"
                   : "text-[#6e6a63] hover:text-[#1a1917]"
               )}
             >
-              <Mail className="h-3.5 w-3.5" /> Google / Gmail
+              <Mail className="h-3.5 w-3.5" /> Gmail OTP
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setTab("password");
+                setStep("input");
+                setError(null);
+                setNotice(null);
+                setOtp("");
+              }}
+              className={cn(
+                "flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-semibold transition",
+                tab === "password"
+                  ? "bg-white text-[#1a1917] shadow-sm"
+                  : "text-[#6e6a63] hover:text-[#1a1917]"
+              )}
+            >
+              <ShieldCheck className="h-3.5 w-3.5" /> Password
             </button>
           </div>
         </div>
@@ -285,7 +332,47 @@ export function AuthModal() {
             </div>
           )}
 
-          {tab === "phone" ? (
+          {tab === "password" ? (
+            <form onSubmit={handlePasswordLogin} className="space-y-4">
+              <div>
+                <label className="mb-1.5 block text-xs font-medium text-[#1a1917]">
+                  Email Address
+                </label>
+                <input
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="you@gmail.com"
+                  required
+                  className="w-full rounded-xl border border-[#dfd8cc] bg-white px-4 py-2.5 text-sm text-[#1a1917] placeholder:text-[#aba499] focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15"
+                />
+              </div>
+              <div>
+                <label className="mb-1.5 block text-xs font-medium text-[#1a1917]">
+                  Password
+                </label>
+                <input
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Enter your password"
+                  required
+                  className="w-full rounded-xl border border-[#dfd8cc] bg-white px-4 py-2.5 text-sm text-[#1a1917] placeholder:text-[#aba499] focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={loading}
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-primary py-3 text-sm font-semibold text-primary-foreground transition hover:opacity-90 disabled:opacity-60"
+              >
+                {loading && <Loader2 className="h-4 w-4 animate-spin" />}
+                Sign In with Password
+              </button>
+              <p className="text-center text-[11px] text-[#6e6a63]">
+                No email rate limits — ideal for Admin &amp; Staff logins.
+              </p>
+            </form>
+          ) : tab === "phone" ? (
             step === "input" ? (
               <form onSubmit={sendPhoneOtp} className="space-y-4">
                 <div>
