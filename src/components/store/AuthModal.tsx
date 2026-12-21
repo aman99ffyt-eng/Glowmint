@@ -15,14 +15,18 @@ import { useAuth } from "@/components/providers/AuthProvider";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 
-type AuthTab = "phone" | "email" | "password";
+type AuthTab = "password" | "phone" | "email";
 
 export function AuthModal() {
   const router = useRouter();
   const { isAuthModalOpen, closeAuthModal, configured, authRedirectTo } =
     useAuth();
 
-  const [tab, setTab] = useState<AuthTab>("phone");
+  const [tab, setTab] = useState<AuthTab>("password");
+  const [passwordMode, setPasswordMode] = useState<"signin" | "signup">(
+    "signin"
+  );
+  const [fullName, setFullName] = useState("");
   const [countryCode, setCountryCode] = useState("+91");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
@@ -61,13 +65,82 @@ export function AuthModal() {
     router.refresh();
   };
 
+  const formatAuthError = (rawMessage: string): string => {
+    if (rawMessage.toLowerCase().includes("rate limit")) {
+      return "Email OTP limit reached for this hour. Switch to Email & Password (Create Account / Sign In) for instant access with zero limits.";
+    }
+    return rawMessage;
+  };
+
+  const handlePasswordSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setNotice(null);
+
+    if (!configured) {
+      setError(
+        "Supabase is not configured yet. Add Supabase keys to environment variables."
+      );
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const supabase = createClient();
+      const normalizedEmail = email.trim().toLowerCase();
+
+      if (passwordMode === "signin") {
+        const { error: signInError } = await supabase.auth.signInWithPassword({
+          email: normalizedEmail,
+          password,
+        });
+        if (signInError) throw signInError;
+        handleSuccessRedirect();
+      } else {
+        if (password.length < 6) {
+          throw new Error("Password must be at least 6 characters.");
+        }
+        const { data, error: signUpError } = await supabase.auth.signUp({
+          email: normalizedEmail,
+          password,
+          options: {
+            data: {
+              full_name: fullName.trim(),
+            },
+            emailRedirectTo: `${window.location.origin}/auth/callback${
+              authRedirectTo
+                ? `?next=${encodeURIComponent(authRedirectTo)}`
+                : ""
+            }`,
+          },
+        });
+        if (signUpError) throw signUpError;
+
+        if (data.session) {
+          handleSuccessRedirect();
+        } else {
+          setNotice(
+            "Account created! Check your inbox to confirm your email, then sign in."
+          );
+          setPasswordMode("signin");
+        }
+      }
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : "Authentication failed.";
+      setError(formatAuthError(msg));
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const sendPhoneOtp = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
     setNotice(null);
 
     if (!configured) {
-      setError("Supabase is not configured yet. Add Supabase keys to .env.local.");
+      setError("Supabase is not configured yet.");
       return;
     }
 
@@ -89,7 +162,9 @@ export function AuthModal() {
       setResendTimer(30);
       setNotice(`6-digit OTP sent to ${formattedPhone}`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to send SMS OTP.");
+      const msg =
+        err instanceof Error ? err.message : "Failed to send SMS OTP.";
+      setError(formatAuthError(msg));
     } finally {
       setLoading(false);
     }
@@ -121,7 +196,7 @@ export function AuthModal() {
     setNotice(null);
 
     if (!configured) {
-      setError("Supabase is not configured yet. Add Supabase keys to .env.local.");
+      setError("Supabase is not configured yet.");
       return;
     }
 
@@ -149,7 +224,9 @@ export function AuthModal() {
       setResendTimer(30);
       setNotice(`We sent a 6-digit code & sign-in link to ${email.trim()}`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to send email OTP.");
+      const msg =
+        err instanceof Error ? err.message : "Failed to send email OTP.";
+      setError(formatAuthError(msg));
     } finally {
       setLoading(false);
     }
@@ -175,38 +252,10 @@ export function AuthModal() {
     }
   };
 
-  const handlePasswordLogin = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError(null);
-    setNotice(null);
-
-    if (!configured) {
-      setError("Supabase is not configured yet. Add Supabase keys to .env.local.");
-      return;
-    }
-
-    setLoading(true);
-    try {
-      const supabase = createClient();
-      const { error: signInError } = await supabase.auth.signInWithPassword({
-        email: email.trim().toLowerCase(),
-        password,
-      });
-      if (signInError) throw signInError;
-      handleSuccessRedirect();
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Invalid email or password."
-      );
-    } finally {
-      setLoading(false);
-    }
-  };
-
   const handleGoogleLogin = async () => {
     setError(null);
     if (!configured) {
-      setError("Supabase is not configured yet. Add Supabase keys to .env.local.");
+      setError("Supabase is not configured yet.");
       return;
     }
     setLoading(true);
@@ -247,12 +296,14 @@ export function AuthModal() {
           <X className="h-5 w-5" />
         </button>
 
-        <div className="bg-[#faf8f5] px-7 pb-5 pt-7 border-b border-[#ece6dc]">
+        <div className="border-b border-[#ece6dc] bg-[#faf8f5] px-7 pb-5 pt-7">
           <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-primary">
             Glowmint Account
           </p>
           <h2 className="font-display mt-1 text-3xl font-semibold tracking-tight text-[#1a1917]">
-            Welcome back
+            {tab === "password" && passwordMode === "signup"
+              ? "Create account"
+              : "Welcome back"}
           </h2>
           <p className="mt-1 text-sm text-[#6e6a63]">
             Sign in to track orders, leave photo reviews, and manage returns.
@@ -260,6 +311,23 @@ export function AuthModal() {
 
           {/* Tabs */}
           <div className="mt-5 grid grid-cols-3 gap-1 rounded-xl bg-[#ece6dc]/70 p-1">
+            <button
+              type="button"
+              onClick={() => {
+                setTab("password");
+                setStep("input");
+                setError(null);
+                setNotice(null);
+              }}
+              className={cn(
+                "flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-semibold transition",
+                tab === "password"
+                  ? "bg-white text-[#1a1917] shadow-sm"
+                  : "text-[#6e6a63] hover:text-[#1a1917]"
+              )}
+            >
+              <ShieldCheck className="h-3.5 w-3.5" /> Email
+            </button>
             <button
               type="button"
               onClick={() => {
@@ -296,32 +364,29 @@ export function AuthModal() {
             >
               <Mail className="h-3.5 w-3.5" /> Gmail OTP
             </button>
-            <button
-              type="button"
-              onClick={() => {
-                setTab("password");
-                setStep("input");
-                setError(null);
-                setNotice(null);
-                setOtp("");
-              }}
-              className={cn(
-                "flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-semibold transition",
-                tab === "password"
-                  ? "bg-white text-[#1a1917] shadow-sm"
-                  : "text-[#6e6a63] hover:text-[#1a1917]"
-              )}
-            >
-              <ShieldCheck className="h-3.5 w-3.5" /> Password
-            </button>
           </div>
         </div>
 
-        <div className="p-7 space-y-4">
+        <div className="space-y-4 p-7">
           {error && (
-            <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-700">
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-              <span>{error}</span>
+            <div className="space-y-2 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-700">
+              <div className="flex items-start gap-2">
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>{error}</span>
+              </div>
+              {error.includes("Email OTP limit") && tab !== "password" && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTab("password");
+                    setPasswordMode("signup");
+                    setError(null);
+                  }}
+                  className="font-semibold text-primary underline"
+                >
+                  Switch to Email &amp; Password →
+                </button>
+              )}
             </div>
           )}
 
@@ -333,129 +398,106 @@ export function AuthModal() {
           )}
 
           {tab === "password" ? (
-            <form onSubmit={handlePasswordLogin} className="space-y-4">
-              <div>
-                <label className="mb-1.5 block text-xs font-medium text-[#1a1917]">
-                  Email Address
-                </label>
-                <input
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="you@gmail.com"
-                  required
-                  className="w-full rounded-xl border border-[#dfd8cc] bg-white px-4 py-2.5 text-sm text-[#1a1917] placeholder:text-[#aba499] focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15"
-                />
-              </div>
-              <div>
-                <label className="mb-1.5 block text-xs font-medium text-[#1a1917]">
-                  Password
-                </label>
-                <input
-                  type="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Enter your password"
-                  required
-                  className="w-full rounded-xl border border-[#dfd8cc] bg-white px-4 py-2.5 text-sm text-[#1a1917] placeholder:text-[#aba499] focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15"
-                />
-              </div>
-              <button
-                type="submit"
-                disabled={loading}
-                className="flex w-full items-center justify-center gap-2 rounded-xl bg-primary py-3 text-sm font-semibold text-primary-foreground transition hover:opacity-90 disabled:opacity-60"
-              >
-                {loading && <Loader2 className="h-4 w-4 animate-spin" />}
-                Sign In with Password
-              </button>
-              <p className="text-center text-[11px] text-[#6e6a63]">
-                No email rate limits — ideal for Admin &amp; Staff logins.
-              </p>
-            </form>
-          ) : tab === "phone" ? (
-            step === "input" ? (
-              <form onSubmit={sendPhoneOtp} className="space-y-4">
-                <div>
-                  <label className="mb-1.5 block text-xs font-medium text-[#1a1917]">
-                    Mobile Number
-                  </label>
-                  <div className="flex gap-2">
-                    <select
-                      value={countryCode}
-                      onChange={(e) => setCountryCode(e.target.value)}
-                      className="rounded-xl border border-[#dfd8cc] bg-[#faf8f5] px-3 py-2.5 text-sm font-medium text-[#1a1917] focus:border-[#9f5236] focus:outline-none"
-                    >
-                      <option value="+91">🇮🇳 +91</option>
-                      <option value="+1">🇺🇸 +1</option>
-                      <option value="+44">🇬🇧 +44</option>
-                      <option value="+971">🇦🇪 +971</option>
-                    </select>
+            <div className="space-y-4">
+              <form onSubmit={handlePasswordSubmit} className="space-y-3.5">
+                {passwordMode === "signup" && (
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-[#1a1917]">
+                      Full Name
+                    </label>
                     <input
-                      type="tel"
-                      value={phone}
-                      onChange={(e) => setPhone(e.target.value)}
-                      placeholder="98765 43210"
+                      type="text"
+                      value={fullName}
+                      onChange={(e) => setFullName(e.target.value)}
+                      placeholder="Priya Sharma"
                       required
-                      className="w-full rounded-xl border border-[#dfd8cc] bg-white px-4 py-2.5 text-sm text-[#1a1917] placeholder:text-[#aba499] focus:border-[#9f5236] focus:outline-none focus:ring-2 focus:ring-[#9f5236]/15"
+                      className="w-full rounded-xl border border-[#dfd8cc] bg-white px-4 py-2.5 text-sm text-[#1a1917] placeholder:text-[#aba499] focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15"
                     />
                   </div>
-                </div>
-                <button
-                  type="submit"
-                  disabled={loading}
-                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#1a1917] py-3 text-sm font-semibold text-white transition hover:bg-[#9f5236] disabled:opacity-60"
-                >
-                  {loading && <Loader2 className="h-4 w-4 animate-spin" />}
-                  Send OTP
-                </button>
-              </form>
-            ) : (
-              <form onSubmit={verifyPhoneOtp} className="space-y-4">
+                )}
                 <div>
-                  <label className="mb-1.5 block text-xs font-medium text-[#1a1917]">
-                    Enter 6-digit OTP
+                  <label className="mb-1 block text-xs font-medium text-[#1a1917]">
+                    Email Address
                   </label>
                   <input
-                    type="text"
-                    inputMode="numeric"
-                    maxLength={6}
-                    value={otp}
-                    onChange={(e) => setOtp(e.target.value.replace(/\D/g, ""))}
-                    placeholder="• • • • • •"
+                    type="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="you@gmail.com"
                     required
-                    autoFocus
-                    className="w-full rounded-xl border border-[#dfd8cc] bg-white px-4 py-3 text-center text-lg font-semibold tracking-[0.4em] text-[#1a1917] focus:border-[#9f5236] focus:outline-none focus:ring-2 focus:ring-[#9f5236]/15"
+                    className="w-full rounded-xl border border-[#dfd8cc] bg-white px-4 py-2.5 text-sm text-[#1a1917] placeholder:text-[#aba499] focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-[#1a1917]">
+                    Password
+                  </label>
+                  <input
+                    type="password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder={
+                      passwordMode === "signup"
+                        ? "Minimum 6 characters"
+                        : "Enter your password"
+                    }
+                    minLength={passwordMode === "signup" ? 6 : 1}
+                    required
+                    className="w-full rounded-xl border border-[#dfd8cc] bg-white px-4 py-2.5 text-sm text-[#1a1917] placeholder:text-[#aba499] focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15"
                   />
                 </div>
                 <button
                   type="submit"
-                  disabled={loading || otp.length < 4}
-                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#1a1917] py-3 text-sm font-semibold text-white transition hover:bg-[#9f5236] disabled:opacity-60"
+                  disabled={loading}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-primary py-3 text-sm font-semibold text-primary-foreground transition hover:opacity-90 disabled:opacity-60"
                 >
                   {loading && <Loader2 className="h-4 w-4 animate-spin" />}
-                  Verify &amp; Sign In
+                  {passwordMode === "signin" ? "Sign In" : "Create Account"}
                 </button>
-                <div className="flex items-center justify-between text-xs text-[#6e6a63]">
-                  <button
-                    type="button"
-                    onClick={() => setStep("input")}
-                    className="underline hover:text-[#1a1917]"
-                  >
-                    Change number
-                  </button>
-                  <button
-                    type="button"
-                    disabled={resendTimer > 0 || loading}
-                    onClick={sendPhoneOtp}
-                    className="font-medium text-[#9f5236] disabled:text-[#a8a196]"
-                  >
-                    {resendTimer > 0 ? `Resend in ${resendTimer}s` : "Resend OTP"}
-                  </button>
-                </div>
               </form>
-            )
-          ) : step === "input" ? (
-            <div className="space-y-4">
+
+              <div className="text-center text-xs text-[#6e6a63]">
+                {passwordMode === "signin" ? (
+                  <>
+                    New to Glowmint?{" "}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPasswordMode("signup");
+                        setError(null);
+                        setNotice(null);
+                      }}
+                      className="font-semibold text-primary hover:underline"
+                    >
+                      Create an account
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    Already have an account?{" "}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPasswordMode("signin");
+                        setError(null);
+                        setNotice(null);
+                      }}
+                      className="font-semibold text-primary hover:underline"
+                    >
+                      Sign in
+                    </button>
+                  </>
+                )}
+              </div>
+
+              <div className="relative flex items-center py-0.5">
+                <div className="flex-grow border-t border-[#ece6dc]" />
+                <span className="mx-3 text-[11px] font-medium uppercase tracking-wider text-[#9c9589]">
+                  Or
+                </span>
+                <div className="flex-grow border-t border-[#ece6dc]" />
+              </div>
+
               <button
                 type="button"
                 onClick={handleGoogleLogin}
@@ -482,39 +524,126 @@ export function AuthModal() {
                 </svg>
                 Continue with Google
               </button>
-
-              <div className="relative flex items-center py-1">
-                <div className="flex-grow border-t border-[#ece6dc]" />
-                <span className="mx-3 text-[11px] font-medium uppercase tracking-wider text-[#9c9589]">
-                  Or Gmail OTP
-                </span>
-                <div className="flex-grow border-t border-[#ece6dc]" />
-              </div>
-
-              <form onSubmit={sendEmailOtp} className="space-y-3.5">
+            </div>
+          ) : tab === "phone" ? (
+            step === "input" ? (
+              <form onSubmit={sendPhoneOtp} className="space-y-4">
                 <div>
                   <label className="mb-1.5 block text-xs font-medium text-[#1a1917]">
-                    Email Address
+                    Mobile Number
                   </label>
-                  <input
-                    type="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="you@gmail.com"
-                    required
-                    className="w-full rounded-xl border border-[#dfd8cc] bg-white px-4 py-2.5 text-sm text-[#1a1917] placeholder:text-[#aba499] focus:border-[#9f5236] focus:outline-none focus:ring-2 focus:ring-[#9f5236]/15"
-                  />
+                  <div className="flex gap-2">
+                    <select
+                      value={countryCode}
+                      onChange={(e) => setCountryCode(e.target.value)}
+                      className="rounded-xl border border-[#dfd8cc] bg-[#faf8f5] px-3 py-2.5 text-sm font-medium text-[#1a1917] focus:border-primary focus:outline-none"
+                    >
+                      <option value="+91">🇮🇳 +91</option>
+                      <option value="+1">🇺🇸 +1</option>
+                      <option value="+44">🇬🇧 +44</option>
+                      <option value="+971">🇦🇪 +971</option>
+                    </select>
+                    <input
+                      type="tel"
+                      value={phone}
+                      onChange={(e) => setPhone(e.target.value)}
+                      placeholder="98765 43210"
+                      required
+                      className="w-full rounded-xl border border-[#dfd8cc] bg-white px-4 py-2.5 text-sm text-[#1a1917] placeholder:text-[#aba499] focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15"
+                    />
+                  </div>
                 </div>
                 <button
                   type="submit"
                   disabled={loading}
-                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#1a1917] py-3 text-sm font-semibold text-white transition hover:bg-[#9f5236] disabled:opacity-60"
+                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-primary py-3 text-sm font-semibold text-primary-foreground transition hover:opacity-90 disabled:opacity-60"
                 >
                   {loading && <Loader2 className="h-4 w-4 animate-spin" />}
-                  Send Email OTP
+                  Send OTP
                 </button>
               </form>
-            </div>
+            ) : (
+              <form onSubmit={verifyPhoneOtp} className="space-y-4">
+                <div>
+                  <label className="mb-1.5 block text-xs font-medium text-[#1a1917]">
+                    Enter 6-digit OTP
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={6}
+                    value={otp}
+                    onChange={(e) => setOtp(e.target.value.replace(/\D/g, ""))}
+                    placeholder="• • • • • •"
+                    required
+                    autoFocus
+                    className="w-full rounded-xl border border-[#dfd8cc] bg-white px-4 py-3 text-center text-lg font-semibold tracking-[0.4em] text-[#1a1917] focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={loading || otp.length < 4}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-primary py-3 text-sm font-semibold text-primary-foreground transition hover:opacity-90 disabled:opacity-60"
+                >
+                  {loading && <Loader2 className="h-4 w-4 animate-spin" />}
+                  Verify &amp; Sign In
+                </button>
+                <div className="flex items-center justify-between text-xs text-[#6e6a63]">
+                  <button
+                    type="button"
+                    onClick={() => setStep("input")}
+                    className="underline hover:text-[#1a1917]"
+                  >
+                    Change number
+                  </button>
+                  <button
+                    type="button"
+                    disabled={resendTimer > 0 || loading}
+                    onClick={sendPhoneOtp}
+                    className="font-medium text-primary disabled:text-[#a8a196]"
+                  >
+                    {resendTimer > 0
+                      ? `Resend in ${resendTimer}s`
+                      : "Resend OTP"}
+                  </button>
+                </div>
+              </form>
+            )
+          ) : step === "input" ? (
+            <form onSubmit={sendEmailOtp} className="space-y-3.5">
+              <div>
+                <label className="mb-1.5 block text-xs font-medium text-[#1a1917]">
+                  Email Address
+                </label>
+                <input
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="you@gmail.com"
+                  required
+                  className="w-full rounded-xl border border-[#dfd8cc] bg-white px-4 py-2.5 text-sm text-[#1a1917] placeholder:text-[#aba499] focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={loading}
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-primary py-3 text-sm font-semibold text-primary-foreground transition hover:opacity-90 disabled:opacity-60"
+              >
+                {loading && <Loader2 className="h-4 w-4 animate-spin" />}
+                Send Email OTP
+              </button>
+              <p className="text-center text-[11px] text-[#6e6a63]">
+                Tip: If you hit hourly email limits, use the{" "}
+                <button
+                  type="button"
+                  onClick={() => setTab("password")}
+                  className="font-semibold text-primary underline"
+                >
+                  Email &amp; Password
+                </button>{" "}
+                tab for instant signup/login.
+              </p>
+            </form>
           ) : (
             <form onSubmit={verifyEmailOtp} className="space-y-4">
               <div>
@@ -530,13 +659,13 @@ export function AuthModal() {
                   placeholder="• • • • • •"
                   required
                   autoFocus
-                  className="w-full rounded-xl border border-[#dfd8cc] bg-white px-4 py-3 text-center text-lg font-semibold tracking-[0.4em] text-[#1a1917] focus:border-[#9f5236] focus:outline-none focus:ring-2 focus:ring-[#9f5236]/15"
+                  className="w-full rounded-xl border border-[#dfd8cc] bg-white px-4 py-3 text-center text-lg font-semibold tracking-[0.4em] text-[#1a1917] focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15"
                 />
               </div>
               <button
                 type="submit"
                 disabled={loading || otp.length < 4}
-                className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#1a1917] py-3 text-sm font-semibold text-white transition hover:bg-[#9f5236] disabled:opacity-60"
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-primary py-3 text-sm font-semibold text-primary-foreground transition hover:opacity-90 disabled:opacity-60"
               >
                 {loading && <Loader2 className="h-4 w-4 animate-spin" />}
                 Verify &amp; Sign In
@@ -553,7 +682,7 @@ export function AuthModal() {
                   type="button"
                   disabled={resendTimer > 0 || loading}
                   onClick={sendEmailOtp}
-                  className="font-medium text-[#9f5236] disabled:text-[#a8a196]"
+                  className="font-medium text-primary disabled:text-[#a8a196]"
                 >
                   {resendTimer > 0 ? `Resend in ${resendTimer}s` : "Resend code"}
                 </button>
@@ -563,7 +692,7 @@ export function AuthModal() {
 
           <p className="flex items-center justify-center gap-1.5 pt-2 text-[11px] text-[#8d877c]">
             <ShieldCheck className="h-3.5 w-3.5 text-[#1e6b52]" />
-            Secured by Supabase Auth. First user gets Super Admin access.
+            Secured by Supabase Auth
           </p>
         </div>
       </div>
